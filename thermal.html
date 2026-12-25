@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aranya Rakshe thermal</title>
+<style>body{font:16px/1.5 system-ui;margin:auto;max-width:700px;padding:16px;background:#101418;color:#eee}a{color:#9cf}canvas,input{width:100%}</style></head><body>
+<a href="./">Back to main page</a><h1>Thermal view</h1>
+<p>Choose a photo or video <b>from a thermal camera</b>, saved in “white hot” mode. A normal phone camera cannot sense heat.</p>
+<input type="file" id="file" accept="image/*,video/*">
+<label>Heat threshold (left marks more)<input type="range" id="th" min="120" max="245" value="190"></label>
+<canvas id="c"></canvas>
+<p id="st">Red and yellow are warmer, blue is colder. White boxes mark warm areas, which could be animals, people, engines or sunlit rocks.</p>
+<script>
+const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d',{willReadFrequently:true});
+let src, run=0;
+function draw(){
+  if(!src)return;
+  const w=src.videoWidth||src.naturalWidth, h=src.videoHeight||src.naturalHeight, k=Math.min(1,480/w);
+  const W=c.width=Math.round(w*k), H=c.height=Math.round(h*k); x.drawImage(src,0,0,W,H);
+  const im=x.getImageData(0,0,W,H), p=im.data, hot=new Uint8Array(W*H), t=+$('th').value;
+  for(let i=0;i<W*H;i++){
+    const j=i*4, v=(p[j]+p[j+1]+p[j+2])/3; hot[i]=v>t;
+    p[j]=Math.min(255,v*2); p[j+1]=Math.max(0,v*2-255); p[j+2]=Math.max(0,255-v*2);
+  }
+  x.putImageData(im,0,0); x.strokeStyle='#fff'; x.lineWidth=2;
+  for(let i=0;i<W*H;i++){
+    if(!hot[i])continue;
+    const q=[i]; let n=0,a=W,b=H,d=0,e=0; hot[i]=0;
+    while(q.length){
+      const m=q.pop(), X=m%W, Y=m/W|0; n++; a=Math.min(a,X); d=Math.max(d,X); b=Math.min(b,Y); e=Math.max(e,Y);
+      for(const o of [X>0?m-1:-1,X<W-1?m+1:-1,m-W,m+W]) if(o>=0&&hot[o]){hot[o]=0;q.push(o)}
+    }
+    if(n>W*H*0.003)x.strokeRect(a,b,d-a+1,e-b+1);
+  }
+}
+$('th').oninput=draw;
+$('file').onchange=async ev=>{
+  const f=ev.target.files[0]; if(!f)return; const id=++run, url=URL.createObjectURL(f);
+  try{
+    if(f.type.startsWith('image/')){src=new Image();src.src=url;await src.decode();draw()}
+    else{const v=src=document.createElement('video');v.muted=true;v.playsInline=true;v.src=url;await v.play();
+      while(id===run&&!v.ended){draw();await new Promise(r=>setTimeout(r,150))}}
+  }catch{$('st').textContent='This file could not be read. Try a JPG, PNG or MP4.'}
+};
+</script></body></html>

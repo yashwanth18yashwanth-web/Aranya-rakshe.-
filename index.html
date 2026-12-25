@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Aranya Rakshe</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Tamma+2:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3ea;--card:#fff;--ink:#17301f;--line:#c5d3c0;--go:#1f5c3a}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c14;--card:#17291d;--ink:#e5efe0;--line:#335040;--go:#3d8b5e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo Tamma 2",system-ui,sans-serif}
+header,main{max-width:1100px;margin:auto;padding:12px 16px}
+h1{margin:0;font-size:2rem}h2{font-size:1.2rem;margin:0 0 8px}
+main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+button,input{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--go);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+canvas{width:100%;margin-top:8px;border-radius:6px}
+#map{height:380px;margin-top:8px;border-radius:6px}
+.alert{border-left:6px solid #d32f2f;padding:4px 10px;margin:8px 0}
+</style></head><body>
+<header><h1>Aranya Rakshe</h1><div>Detect wildlife. Locate threats. Alert communities.</div><a href="thermal.html" style="color:inherit">Thermal camera page</a></header>
+<dialog id="pop"><h2 id="popt"></h2><p>Check the picture before you send.</p><button id="yes">Send alert to others</button> <button id="no">Dismiss</button></dialog>
+<audio id="ring" src="Ringtone.mp3" preload="auto"></audio>
+<main>
+<section>
+<h2>Check a photo or video</h2>
+<input type="file" id="file" accept="image/*,video/*" disabled>
+<p id="status" role="status">Loading the detection model…</p>
+<p><button id="cam" disabled>Start live camera</button></p>
+<canvas id="view" hidden></canvas>
+<p>🟩 Human 🟨 Domestic animal 🟥 Wild animal</p>
+<ul id="found"></ul>
+<p>Tigers, leopards and buffaloes are <b>not yet recognised</b>. Goats may be missed or mislabelled. No box does not mean it is safe.</p>
+<p><b>An animal rings your phone. Others are alerted only when you tap Send.</b> Tap the map first if the sighting was somewhere other than where you are.</p>
+</section>
+<section>
+<h2>Village map</h2>
+<input id="q" placeholder="Village name, district"> <button id="search">Find village</button> <button id="gps">Turn on location and alerts</button>
+<p id="village">No village set. Find one, then tap “Set as my village”.</p>
+<button id="setv">Set map centre as my village</button>
+<p>Tap the map to mark where the animal was seen.</p>
+<div id="map"></div>
+<h2>Recent alerts</h2>
+<div id="alerts"></div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+const TOPIC='aranya-rakshe-996a7347c5a4';
+const $=id=>document.getElementById(id);
+const WILD=['elephant','bear','zebra','giraffe'], HOME=['cow','dog','horse','sheep','cat'];
+const colour=c=>c==='person'?'#2e9e4f':HOME.includes(c)?'#f2c200':WILD.includes(c)?'#d32f2f':null;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{$('status').textContent='This browser could not save. Data will be lost on reload.'}};
+let model, run=0, wild=new Map(), pin, pinMark, me, village=load('village',null), alerts=[], sent=0;
+
+const cv=$('view'), cx=cv.getContext('2d');
+cocoSsd.load().then(m=>{model=m;ready()})
+ .catch(()=>$('status').textContent='The model did not load. Check your internet and reload.');
+
+async function detect(src,w,h,id){
+  const k=Math.min(1,960/w), frame=document.createElement('canvas');
+  frame.width=w*k; frame.height=h*k; frame.getContext('2d').drawImage(src,0,0,frame.width,frame.height);
+  const res=(await model.detect(frame,20,0.5)).filter(d=>colour(d.class));
+  if(id!==run)return;
+  cv.width=frame.width; cv.height=frame.height; cv.hidden=false; cx.drawImage(frame,0,0);
+  $('found').replaceChildren();
+  for(const d of res){
+    const [x,y,bw,bh]=d.bbox, label=`${d.class==='person'?'human':d.class} ${Math.round(d.score*100)}%`;
+    cx.strokeStyle=cx.fillStyle=colour(d.class); cx.lineWidth=4; cx.strokeRect(x,y,bw,bh);
+    cx.font='bold 18px sans-serif'; cx.fillRect(x,Math.max(0,y-22),cx.measureText(label).width+8,22);
+    cx.fillStyle='#000'; cx.fillText(label,x+4,Math.max(16,y-6));
+    const li=document.createElement('li'); li.textContent=label; $('found').append(li);
+    if(WILD.includes(d.class)) wild.set(d.class,Math.max(d.score,wild.get(d.class)||0));
+  }
+  const sure=res.filter(d=>WILD.includes(d.class)&&d.score>=0.6);
+  const seenNow=res.filter(d=>d.class!=='person'&&d.score>=0.6);
+  if(stream){streak=seenNow.length?streak+1:0}
+  if(seenNow.length&&!$('pop').open&&(stream?streak>=3&&Date.now()-lastLive>6e4:sent!==id)){sent=id;ask([...new Set(seenNow.map(d=>d.class))].join(', '))}
+}
+
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  stopCam(); const id=++run; wild=new Map(); cv.hidden=true; $('found').replaceChildren();
+  const url=URL.createObjectURL(f);
+  try{
+    $('status').textContent='Analysing…';
+    if(f.type.startsWith('image/')){
+      const img=new Image(); img.src=url; await img.decode();
+      await detect(img,img.naturalWidth,img.naturalHeight,id);
+    }else{
+      const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.src=url;
+      await v.play();
+      while(id===run&&!v.ended){await detect(v,v.videoWidth,v.videoHeight,id);await new Promise(r=>setTimeout(r,100))}
+      v.pause();
+    }
+    if(id===run)$('status').textContent=wild.size?'Wild animal detected: '+[...wild.keys()].join(', ')+'.'+(sent===id?'':' Not confident enough to ring.'):'Finished. No supported wild animal detected.';
+  }catch{if(id===run)$('status').textContent='This file could not be read. Try a JPG, PNG or MP4.'}
+  finally{URL.revokeObjectURL(url)}
+};
+
+let stream=null, streak=0, lastLive=0, mine='';
+function stopCam(){
+  if(!stream)return; stream.getTracks().forEach(t=>t.stop()); stream=null; run++; $('cam').textContent='Start live camera';
+}
+$('cam').onclick=async()=>{
+  if(stream){stopCam();$('status').textContent='Camera stopped.';return}
+  const id=++run; wild=new Map(); streak=0;
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    if(id!==run){s.getTracks().forEach(t=>t.stop());return}
+    stream=s; $('cam').textContent='Stop camera';
+    const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.srcObject=s; await v.play();
+    navigator.wakeLock?.request('screen').catch(()=>{});
+    $('status').textContent='Watching. Keep this screen open.';
+    while(id===run){await detect(v,v.videoWidth,v.videoHeight,id);await new Promise(r=>setTimeout(r,200))}
+  }catch{stopCam();$('status').textContent='Camera unavailable. Allow camera access and open the https link.'}
+};
+const ring=$('ring');
+function play(loop){ring.loop=loop;ring.currentTime=0;ring.play().catch(()=>$('status').textContent='Animal detected. Sound was blocked by the browser.')}
+let unlocked;
+addEventListener('click',()=>{if(unlocked)return;unlocked=true;ring.muted=true;ring.play().then(()=>{ring.pause();ring.muted=false}).catch(()=>{unlocked=false;ring.muted=false})},true);
+let found='';
+function ask(animal){
+  found=animal; $('popt').textContent='Animal detected: '+animal; $('pop').showModal(); play(true); navigator.vibrate?.([500,200,500]);
+  if(window.Notification?.permission==='granted')navigator.serviceWorker?.ready.then(r=>r.showNotification('Your phone detected: '+animal,{body:'Open the app to send the alert.'}));
+}
+$('pop').onclose=()=>{ring.pause();lastLive=Date.now()};
+$('no').onclick=()=>$('pop').close();
+$('yes').onclick=()=>{$('pop').close();send(found)};
+const map=L.map('map').setView(village||[22.5,79],village?14:5);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+map.on('click',e=>{pin=e.latlng;pinMark?pinMark.setLatLng(pin):pinMark=L.marker(pin).addTo(map).bindTooltip('Sighting spot',{permanent:true})});
+
+function metres(a,b){return map.distance(a,b)}
+const dist=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+function render(){
+  layer.clearLayers(); $('alerts').replaceChildren();
+  if(village){$('village').textContent=`My village: ${village.lat.toFixed(4)}, ${village.lng.toFixed(4)}`;L.circle(village,{radius:2000,color:'#1f5c3a',fillOpacity:.05}).addTo(layer)}
+  for(const a of alerts){
+    L.circleMarker(a.at,{radius:10,color:'#d32f2f'}).addTo(layer).bindPopup(a.animal);
+    const d=document.createElement('div'); d.className='alert';
+    d.textContent=`${a.animal}, reported location. Seen ${new Date(a.time).toLocaleString()}.`+(me?` About ${dist(metres(me,a.at))} from you.`:' Tap “Use my location” for distance.')+(village&&metres(village,a.at)<=2000?' Within 2 km of your village.':'');
+    $('alerts').append(d);
+  }
+  if(!alerts.length)$('alerts').textContent='No alerts yet.';
+}
+$('setv').onclick=()=>{const c=map.getCenter();village={lat:c.lat,lng:c.lng};save('village',village);render()};
+$('search').onclick=async()=>{
+  const q=$('q').value.trim(); if(!q)return;
+  try{
+    const r=await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q='+encodeURIComponent(q))).json();
+    if(r[0])map.setView([+r[0].lat,+r[0].lon],14); else $('village').textContent='Not found. Add the district name, or move the map yourself.';
+  }catch{$('village').textContent='Search failed. Check your internet, or move the map yourself.'}
+};
+function ready(){
+  const ok=model&&me; $('file').disabled=$('cam').disabled=!ok;
+  $('status').textContent=!model?'Loading the detection model…':!me?'Turn on location to use the app.':'Ready. Choose a photo or video.';
+}
+let sw, watching;
+$('gps').onclick=()=>{
+  if('Notification' in window)Notification.requestPermission();
+  navigator.serviceWorker?.register('sw.js').then(r=>sw=r).catch(()=>{});
+  if(watching)return;
+  watching=navigator.geolocation.watchPosition(p=>{
+    const first=!me; me={lat:p.coords.latitude,lng:p.coords.longitude};
+    meMark?meMark.setLatLng(me):meMark=L.circleMarker(me,{radius:6}).addTo(map).bindTooltip('You');
+    if(first){map.setView(me,14);ready();listen()}
+    render();
+  },()=>{me=null;ready();$('village').textContent='Location is off. Allow it in your browser settings.'},{enableHighAccuracy:true});
+};
+let meMark;
+function send(animal){
+  const at=pin||me, lat=at.lat.toFixed(5), lng=at.lng.toFixed(5);
+  mine=`mlat=${lat}&mlon=${lng}`; $('status').textContent='Sending alert: '+animal;
+  const q=new URLSearchParams({title:'Animal alert: '+animal,priority:'5',tags:'warning'});
+  fetch(`https://ntfy.sh/${TOPIC}?${q}`,{method:'POST',body:`Sent after a person checked. https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`})
+   .then(r=>{if(!r.ok)throw 0;$('status').textContent='Alert sent to others.'}).catch(()=>$('status').textContent='The alert was NOT sent. Warn people by phone.');
+}
+const seen=new Set();
+function listen(){
+  if(listening)return; listening=true;
+  const es=new EventSource(`https://ntfy.sh/${TOPIC}/sse?since=12h`);
+  es.onmessage=e=>{
+    const m=JSON.parse(e.data), p=/mlat=(-?[\d.]+)&mlon=(-?[\d.]+)/.exec(m.message||'');
+    if(!p||seen.has(m.id))return; seen.add(m.id);
+    const animal=String(m.title||'').replace('Animal alert: ',''), at={lat:+p[1],lng:+p[2]}, time=m.time*1000;
+    alerts.unshift({animal,at,time}); alerts.sort((x,y)=>y.time-x.time); alerts.length=Math.min(alerts.length,20); render();
+    if(Date.now()-time>18e5||(mine&&m.message.includes(mine)))return;
+    const title='Animal reported: '+animal, body=`About ${Math.round(metres(me,at))} metres away from your location. Checked by the sender.`;
+    $('status').textContent=title+'. '+body; play(false); navigator.vibrate?.([500,200,500]);
+    if(window.Notification?.permission==='granted')navigator.serviceWorker?.ready.then(r=>r.showNotification(title,{body}));
+  };
+}
+let listening;
+render();
+</script></body></html>
