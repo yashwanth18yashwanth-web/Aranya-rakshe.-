@@ -1,5 +1,12 @@
 <!doctype html>
 <html lang="en"><head>
+<script>
+function problem(t){let b=document.getElementById('problem');if(!b){b=document.createElement('div');b.id='problem';b.style.cssText='background:#b3261e;color:#fff;padding:12px;font:14px sans-serif;word-break:break-all';document.documentElement.prepend(b)}b.append(Object.assign(document.createElement('div'),{textContent:t}))}
+addEventListener('error',e=>{const s=e.target;if(s&&s.tagName==='SCRIPT')problem('Did not load: '+s.src);else if(e.message)problem('Error: '+e.message+' (line '+e.lineno+')')},true);
+addEventListener('unhandledrejection',e=>problem('Error: '+(e.reason?.message||e.reason)));
+if(!isSecureContext||location.protocol==='file:')problem('Open the https website link, not the downloaded file.');
+</script>
+
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Aranya Rakshe</title>
