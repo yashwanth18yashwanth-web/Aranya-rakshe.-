@@ -4,24 +4,38 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Aranya Rakshe</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+Tamma+2:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef3ea;--card:#fff;--ink:#17301f;--line:#c5d3c0;--go:#1f5c3a}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1c14;--card:#17291d;--ink:#e5efe0;--line:#335040;--go:#3d8b5e}}
+:root{--bg:#fbfaf7;--ink:#191b18;--mute:#5d6159;--rule:#d9d8d0;--leaf:#24543a;--warn:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#121411;--ink:#eceee7;--mute:#a4a99d;--rule:#33372f;--leaf:#8fc3a0;--warn:#ff8a80}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo Tamma 2",system-ui,sans-serif}
-header,main{max-width:1100px;margin:auto;padding:12px 16px}
-h1{margin:0;font-size:2rem}h2{font-size:1.2rem;margin:0 0 8px}
-main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
-button,input{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
-button{background:var(--go);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-canvas{width:100%;margin-top:8px;border-radius:6px}
-#map{height:380px;margin-top:8px;border-radius:6px}
-.alert{border-left:6px solid #d32f2f;padding:4px 10px;margin:8px 0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans Kannada",sans-serif}
+header,main{max-width:860px;margin:auto;padding:0 22px}
+header{padding-top:48px;padding-bottom:28px}
+h1,h2{font-family:Newsreader,Georgia,serif;font-weight:400;line-height:1.1}
+h1{font-size:clamp(3rem,13vw,6rem);letter-spacing:-.025em;margin:0 0 12px}
+h2{font-size:1.7rem;margin:0 0 18px}
+a{color:var(--leaf);text-underline-offset:4px;display:inline-block;margin-right:18px;padding:6px 0}
+section{border-top:1px solid var(--ink);padding:28px 0 52px;min-width:0}
+@media(min-width:780px){section{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:32px;align-content:start}section>*{grid-column:2;justify-self:start;max-width:100%}section>h2:first-child{grid-column:1;grid-row:1/span 30}section>#map,section>canvas,section>#alerts,section>#dlist{justify-self:stretch}}
+button,input,select,textarea{font:inherit;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--rule);padding:9px 0;margin:0 12px 10px 0;max-width:100%}
+select option{background:var(--bg)}
+input[type=checkbox]{margin-right:8px}
+button{border:1px solid var(--ink);padding:9px 16px;cursor:pointer}
+button:hover{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:default;background:transparent;color:var(--ink)}
+#yes,#cam{background:var(--leaf);border-color:var(--leaf);color:var(--bg)}
+:focus-visible{outline:2px solid var(--leaf);outline-offset:3px}
+canvas{width:100%;margin:12px 0}
+#map{height:340px;width:100%;margin:8px 0 28px;border:1px solid var(--rule)}
+.alert,.row{border-bottom:1px solid var(--rule);padding:12px 0;width:100%}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--ink);padding:24px;max-width:min(92vw,460px)}
+dialog.flash,body.flash{background:var(--warn)}
+#print{display:none}
+@media print{body{background:#fff;color:#000}body>*{display:none!important}body>#print{display:block!important}#print img{max-width:100%}}
 </style></head><body>
-<header><h1>Aranya Rakshe</h1><div>Detect wildlife. Locate threats. Alert communities.</div><a href="thermal.html" style="color:inherit">Thermal camera page</a></header>
-<dialog id="pop"><h2 id="popt"></h2><p>Check the picture before you send.</p><button id="yes">Send alert to others</button> <button id="no">Dismiss</button></dialog>
+<header><h1>Aranya Rakshe</h1><p>A night watch for farms and villages. It looks, rings, and waits for you to decide.</p><a href="thermal.html">Thermal view</a><a href="#damage">Record crop damage</a><a href="#help">Call for help</a></header>
+<dialog id="pop"><h2 id="popt"></h2><p>Check the picture before you send.</p><button id="yes">Send alert to others</button> <button id="no">Dismiss</button><p><a href="tel:1926">Call forest helpline 1926</a><a class="call">Call neighbour</a><a class="sms">SMS neighbour</a></p></dialog>
 <audio id="ring" src="Ringtone.mp3" preload="auto"></audio>
 <main>
 <section>
@@ -32,7 +46,7 @@ canvas{width:100%;margin-top:8px;border-radius:6px}
 <canvas id="view" hidden></canvas>
 <p>🟩 Human 🟨 Domestic animal 🟥 Wild animal</p>
 <ul id="found"></ul>
-<p>Tigers, leopards and buffaloes are <b>not yet recognised</b>. Goats may be missed or mislabelled. No box does not mean it is safe.</p>
+<p id="extra" role="status">Loading the check for tiger, leopard, boar, monkey and buffalo…</p><p>Detection can miss animals or name them wrongly. No box does not mean it is safe.</p>
 <p><b>An animal rings your phone. Others are alerted only when you tap Send.</b> Tap the map first if the sighting was somewhere other than where you are.</p>
 </section>
 <section>
@@ -45,7 +59,22 @@ canvas{width:100%;margin-top:8px;border-radius:6px}
 <h2>Recent alerts</h2>
 <div id="alerts"></div>
 </section>
+<section><h2>Field watch</h2>
+<label>Voice alert <select id="lang"><option value="en">English</option><option value="kn">ಕನ್ನಡ</option><option value="hi">हिन्दी</option></select></label> <button id="test">Test voice</button>
+<label><input type="checkbox" id="flash">Flash torch and screen</label>
+<p>Start the live camera, tap “Mark field boundary”, tap at least three corners on the picture, then save. Only animals standing inside it will ring. Keep the phone still.</p>
+<p><button id="mark">Mark field boundary</button><button id="clear">Remove boundary</button></p></section>
+<section id="damage"><h2>Crop damage</h2>
+<input id="crop" placeholder="Crop, for example ragi"><input id="area" placeholder="Area damaged, for example half acre"><textarea id="note" placeholder="What happened" rows="2"></textarea>
+<label>Photo <input type="file" id="dphoto" accept="image/*"></label>
+<button id="dsave">Save record</button><p id="dmsg" role="status">Records stay on this phone.</p><div id="dlist"></div></section>
+<section><h2>Sighting history</h2><p id="hsum"></p><div id="hlist"></div></section>
+<section id="help"><h2>Call for help</h2>
+<a href="tel:1926">Karnataka forest helpline 1926</a><a href="tel:112">Emergency 112</a>
+<input id="nb" type="tel" placeholder="Neighbour's phone number">
+<p><a class="call">Call neighbour</a><a class="sms">SMS neighbour</a></p></section>
 </main>
+<div id="print"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
@@ -78,7 +107,8 @@ async function detect(src,w,h,id){
     if(WILD.includes(d.class)) wild.set(d.class,Math.max(d.score,wild.get(d.class)||0));
   }
   const sure=res.filter(d=>WILD.includes(d.class)&&d.score>=0.6);
-  const seenNow=res.filter(d=>d.class!=='person'&&d.score>=0.6);
+  drawZone();
+  const seenNow=res.filter(d=>d.class!=='person'&&d.score>=0.6&&inZone(d));
   if(stream){streak=seenNow.length?streak+1:0}
   if(seenNow.length&&!$('pop').open&&(stream?streak>=3&&Date.now()-lastLive>6e4:sent!==id)){sent=id;ask([...new Set(seenNow.map(d=>d.class))].join(', '))}
 }
@@ -126,7 +156,7 @@ let unlocked;
 addEventListener('click',()=>{if(unlocked)return;unlocked=true;ring.muted=true;ring.play().then(()=>{ring.pause();ring.muted=false}).catch(()=>{unlocked=false;ring.muted=false})},true);
 let found='';
 function ask(animal){
-  found=animal; $('popt').textContent='Animal detected: '+animal; $('pop').showModal(); play(true); navigator.vibrate?.([500,200,500]);
+  found=animal; $('popt').textContent='Animal detected: '+animal; $('pop').showModal(); play(true); flash(true); say(animal); log(animal); links(); navigator.vibrate?.([500,200,500]);
   if(window.Notification?.permission==='granted')navigator.serviceWorker?.ready.then(r=>r.showNotification('Your phone detected: '+animal,{body:'Open the app to send the alert.'}));
 }
 $('pop').onclose=()=>{ring.pause();lastLive=Date.now()};
@@ -193,10 +223,139 @@ function listen(){
     alerts.unshift({animal,at,time}); alerts.sort((x,y)=>y.time-x.time); alerts.length=Math.min(alerts.length,20); render();
     if(Date.now()-time>18e5||(mine&&m.message.includes(mine)))return;
     const title='Animal reported: '+animal, body=`About ${Math.round(metres(me,at))} metres away from your location. Checked by the sender.`;
-    $('status').textContent=title+'. '+body; play(false); navigator.vibrate?.([500,200,500]);
+    $('status').textContent=title+'. '+body; play(false); say(animal); navigator.vibrate?.([500,200,500]);
     if(window.Notification?.permission==='granted')navigator.serviceWorker?.ready.then(r=>r.showNotification(title,{body}));
   };
 }
 let listening;
 render();
-</script></body></html>
+</script><script>
+const WARN={en:'Warning. {a} near the field.',kn:'ಎಚ್ಚರ! ಹೊಲದ ಬಳಿ {a} ಕಂಡುಬಂದಿದೆ.',hi:'सावधान! खेत के पास {a} दिखा है।'};
+const NAMES={elephant:['ಆನೆ','हाथी'],bear:['ಕರಡಿ','भालू'],cow:['ಹಸು','गाय'],dog:['ನಾಯಿ','कुत्ता'],horse:['ಕುದುರೆ','घोड़ा'],sheep:['ಕುರಿ','भेड़'],cat:['ಬೆಕ್ಕು','बिल्ली'],zebra:['ಜೀಬ್ರಾ','ज़ेबरा'],giraffe:['ಜಿರಾಫೆ','जिराफ़']};
+$('lang').value=load('lang','en'); $('lang').onchange=()=>save('lang',$('lang').value);
+function say(animals){
+  if(!window.speechSynthesis)return;
+  const l=$('lang').value, i={kn:0,hi:1}[l];
+  const u=new SpeechSynthesisUtterance(WARN[l].replace('{a}',animals.split(', ').map(x=>NAMES[x]?.[i]||x).join(', ')));
+  u.lang=l+'-IN'; ring.volume=.2; u.onend=u.onerror=()=>ring.volume=1;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+$('test').onclick=()=>say('elephant');
+
+let zone=load('zone',[]), marking=false;
+function inZone(d){
+  if(!stream||zone.length<3||d.whole)return true;
+  const [x,y,w,h]=d.bbox, px=(x+w/2)/cv.width, py=(y+h)/cv.height;
+  let inside=false;
+  for(let i=0,j=zone.length-1;i<zone.length;j=i++){
+    const [a,b]=zone[i],[c,e]=zone[j];
+    if((b>py)!==(e>py)&&px<(c-a)*(py-b)/(e-b)+a)inside=!inside;
+  }
+  return inside;
+}
+function drawZone(){
+  if(!stream||!zone.length)return;
+  cx.strokeStyle=cx.fillStyle='#fff'; cx.lineWidth=3; cx.setLineDash([10,6]); cx.beginPath();
+  zone.forEach(([a,b],i)=>cx[i?'lineTo':'moveTo'](a*cv.width,b*cv.height));
+  if(zone.length>2)cx.closePath(); cx.stroke(); cx.setLineDash([]);
+  zone.forEach(([a,b])=>cx.fillRect(a*cv.width-4,b*cv.height-4,8,8));
+}
+function marker(on){marking=on;$('mark').textContent=on?'Save boundary':'Mark field boundary'}
+$('mark').onclick=()=>{
+  if(!marking){if(!stream){$('status').textContent='Start the live camera first.';return}zone=[];marker(true)}
+  else{save('zone',zone);marker(false)}
+};
+cv.onclick=e=>{if(!marking)return;const r=cv.getBoundingClientRect();zone.push([(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);drawZone()};
+$('clear').onclick=()=>{zone=[];save('zone',zone);marker(false)};
+
+let flashing;
+function flash(on){
+  clearInterval(flashing); let lit=false;
+  const track=stream?.getVideoTracks()[0];
+  const set=v=>{$('pop').classList.toggle('flash',v);document.body.classList.toggle('flash',v);track?.applyConstraints({advanced:[{torch:v}]}).catch(()=>{})};
+  if(on&&$('flash').checked)flashing=setInterval(()=>set(lit=!lit),600); else set(false);
+}
+$('pop').addEventListener('close',()=>{flash(false);window.speechSynthesis?.cancel()});
+
+const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text||'';return e};
+let hist=load('hist',[]);
+const band=t=>{const h=new Date(t).getHours();return h<6||h>=19?'night':h<12?'morning':h<16?'afternoon':'evening'};
+function showHist(){
+  const n={}; hist.forEach(h=>n[band(h.t)]=(n[band(h.t)]||0)+1);
+  const top=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];
+  $('hsum').textContent=top?`Most sightings are in the ${top[0]}: ${top[1]} of ${hist.length}.`:'No sightings yet. Detections on this phone appear here.';
+  $('hlist').replaceChildren(...hist.slice(0,10).map(h=>{const d=el('div',`${h.a}, ${new Date(h.t).toLocaleString()}`);d.className='row';return d}));
+}
+function log(a){hist=[{a,t:Date.now()},...hist].slice(0,200);save('hist',hist);showHist()}
+$('no').addEventListener('click',()=>{hist.shift();save('hist',hist);showHist()});
+
+let dmg=load('dmg',[]);
+async function shrink(f){
+  const url=URL.createObjectURL(f), i=new Image(); i.src=url; await i.decode();
+  const k=Math.min(1,640/i.width), c=document.createElement('canvas'); c.width=i.width*k; c.height=i.height*k;
+  c.getContext('2d').drawImage(i,0,0,c.width,c.height); URL.revokeObjectURL(url); return c.toDataURL('image/jpeg',.7);
+}
+function store(next){
+  try{localStorage.setItem('dmg',JSON.stringify(next));dmg=next;showDmg();return true}
+  catch{$('dmsg').textContent='Not saved. Phone storage for this site is full or blocked.';return false}
+}
+async function printRecord(r){
+  const img=new Image(); img.src=r.img; await img.decode();
+  $('print').replaceChildren(el('h1','Crop damage record'),el('p','Crop: '+r.crop),el('p','Area damaged: '+r.area),el('p','What happened: '+r.note),el('p','Recorded: '+new Date(r.t).toLocaleString()),el('p','Phone location when recorded: '+r.at),img);
+  window.print();
+}
+function showDmg(){
+  $('dlist').replaceChildren(...dmg.map((r,i)=>{
+    const d=el('div'),p=el('button','Print or save PDF'),x=el('button','Delete'); d.className='row';
+    p.onclick=()=>printRecord(r); x.onclick=()=>{if(confirm('Delete this record?'))store(dmg.filter((_,j)=>j!==i))};
+    d.append(el('p',`${r.crop}, ${new Date(r.t).toLocaleDateString()}`),p,x); return d;
+  }));
+}
+$('dsave').onclick=async()=>{
+  const f=$('dphoto').files[0], crop=$('crop').value.trim();
+  if(!f||!crop){$('dmsg').textContent='Add the crop name and a photo.';return}
+  try{
+    const r={crop,area:$('area').value,note:$('note').value,img:await shrink(f),t:Date.now(),at:me?`${me.lat.toFixed(5)}, ${me.lng.toFixed(5)}`:'not recorded'};
+    if(store([r,...dmg]))$('dmsg').textContent='Record saved on this phone.';
+  }catch{$('dmsg').textContent='That photo could not be read. Try a JPG.'}
+};
+
+function links(){
+  const n=$('nb').value.replace(/[^\d+]/g,''), at=pin||me;
+  const body=encodeURIComponent(`Aranya Rakshe: ${found||'wild animal'} seen near the field.`+(at?` https://www.openstreetmap.org/?mlat=${at.lat.toFixed(5)}&mlon=${at.lng.toFixed(5)}`:''));
+  document.querySelectorAll('.call').forEach(a=>{a.href='tel:'+n;a.hidden=!n});
+  document.querySelectorAll('.sms').forEach(a=>{a.href=`sms:${n}?&body=${body}`;a.hidden=!n});
+}
+$('nb').value=load('nb',''); $('nb').oninput=()=>{save('nb',$('nb').value);links()};
+showHist(); showDmg(); links();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script>
+const EXTRA={tiger:'tiger',leopard:'leopard',jaguar:'leopard',lion:'lion','wild boar':'wild boar','water buffalo':'buffalo',macaque:'monkey',langur:'monkey','Indian cobra':'cobra',hyena:'hyena'};
+WILD.push('tiger','leopard','lion','wild boar','monkey','cobra','hyena'); HOME.push('buffalo');
+Object.assign(NAMES,{tiger:['ಹುಲಿ','बाघ'],leopard:['ಚಿರತೆ','तेंदुआ'],lion:['ಸಿಂಹ','शेर'],'wild boar':['ಕಾಡು ಹಂದಿ','जंगली सूअर'],monkey:['ಕೋತಿ','बंदर'],cobra:['ನಾಗರಹಾವು','नाग'],hyena:['ಕತ್ತೆಕಿರುಬ','लकड़बग्घा'],buffalo:['ಎಮ್ಮೆ','भैंस']});
+const off=()=>$('extra').textContent='The tiger, leopard, boar, monkey and buffalo check did not load. These will be missed.';
+const wait=setInterval(()=>{
+  if(!model)return; clearInterval(wait);
+  if(!window.mobilenet)return off();
+  mobilenet.load({version:2,alpha:1}).then(net=>{
+    const base=model.detect.bind(model);
+    model.detect=async(frame,...args)=>{
+      const res=await base(frame,...args);
+      const targets=res.filter(d=>d.class!=='person').slice(0,4);
+      if(!targets.length)targets.push({bbox:[0,0,frame.width,frame.height],whole:true});
+      for(const t of targets){
+        const [x,y,w,h]=t.bbox, c=document.createElement('canvas'); c.width=Math.max(1,w); c.height=Math.max(1,h);
+        c.getContext('2d').drawImage(frame,x,y,w,h,0,0,w,h);
+        const [top]=await net.classify(c,1), name=EXTRA[top.className.split(',')[0]];
+        if(!name||top.probability<0.6)continue;
+        const hit={class:name,score:top.probability,bbox:t.bbox,whole:t.whole}, i=res.indexOf(t);
+        if(i<0)res.push(hit);else res[i]=hit;
+      }
+      return res;
+    };
+    $('extra').textContent='Tiger, leopard, boar, monkey and buffalo check is on.';
+  }).catch(off);
+},500);
+</script>
+</body></html>
