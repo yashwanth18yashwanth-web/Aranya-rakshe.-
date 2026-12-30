@@ -73,8 +73,13 @@ dialog.flash,body.flash{background:var(--warn)}
 <a href="tel:1926">Karnataka forest helpline 1926</a><a href="tel:112">Emergency 112</a>
 <input id="nb" type="tel" placeholder="Neighbour's phone number">
 <p><a class="call">Call neighbour</a><a class="sms">SMS neighbour</a></p></section>
+<section><h2>Sol, your helper</h2><p id="who"></p><button id="out">Sign out</button><button id="solon">Turn on voice helper</button>
+<p id="heard" role="status">Turn it on, then say “wake up Sol”.</p>
+<p>Then say: start camera, stop camera, send alert, dismiss, call forest, call neighbour, sightings, or crop damage.</p></section>
 </main>
 <div id="print"></div>
+<dialog id="login"><h2>Sign in</h2><p>Your mobile number is saved on this phone only. It is not verified or sent to anyone.</p>
+<input id="num" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number"> <button id="in">Save and continue</button><p id="lmsg" role="alert"></p></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
@@ -357,5 +362,61 @@ const wait=setInterval(()=>{
     $('extra').textContent='Tiger, leopard, boar, monkey and buffalo check is on.';
   }).catch(off);
 },500);
+</script>
+<script>
+const lg=$('login');
+function who(){const n=load('mobile','');$('who').textContent=n?'Signed in: '+n:'';if(!n&&!lg.open)lg.showModal()}
+lg.addEventListener('cancel',e=>e.preventDefault());
+lg.addEventListener('close',()=>{if(!load('mobile',''))setTimeout(who,0)});
+$('in').onclick=()=>{
+  const n=$('num').value.trim();
+  if(!/^[6-9]\d{9}$/.test(n)){$('lmsg').textContent='Enter a 10-digit Indian mobile number.';return}
+  save('mobile',n);
+  if(load('mobile','')!==n){$('lmsg').textContent='This browser cannot save. Open the site in normal Chrome.';return}
+  lg.close();who();
+};
+$('out').onclick=()=>{save('mobile','');$('num').value='';who()};
+who();
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let on=false, awake=0, talking=false, rec;
+function reply(text){
+  $('heard').textContent='Sol: '+text;
+  if(!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(text); u.lang='en-IN'; talking=true;
+  u.onend=u.onerror=()=>setTimeout(()=>talking=false,300);
+  speechSynthesis.speak(u);
+}
+function tap(href){const a=document.createElement('a');a.href=href;a.click()}
+function act(c){
+  if(/stop (the )?camera/.test(c)){if(stream)$('cam').click();return 'Camera stopped.'}
+  if(/start (the )?camera|open (the )?camera/.test(c)){
+    if($('cam').disabled)return 'First turn on location, and wait until the app is ready.';
+    if(!stream)$('cam').click(); return 'Starting the camera.';
+  }
+  if(/send/.test(c)){if(!$('pop').open)return 'There is no animal alert to send.';$('yes').click();return 'Sending the alert.'}
+  if(/dismiss|cancel/.test(c)){if($('pop').open)$('no').click();return 'Dismissed.'}
+  if(/forest/.test(c)){tap('tel:1926');return 'Opening the forest helpline. Tap the link if it does not open.'}
+  if(/neighbou?r/.test(c)){const n=$('nb').value.replace(/[^\d+]/g,'');if(!n)return 'Save a neighbour number first.';tap('tel:'+n);return 'Calling your neighbour.'}
+  if(/sighting|history/.test(c))return $('hsum').textContent;
+  if(/damage/.test(c)){$('damage').scrollIntoView();return 'Here is the crop damage form.'}
+  return 'I did not understand. Try start camera, or call forest.';
+}
+function hear(t){
+  const m=t.match(/wake ?up[, ]*(sol|soul|sole|saul)\b/);
+  if(m){awake=Date.now()+15000;t=t.slice(m.index+m[0].length).trim();if(!t)return reply('Yes, I am listening.')}
+  if(Date.now()>awake)return;
+  awake=Date.now()+15000; reply(act(t));
+}
+$('solon').onclick=()=>{
+  if(!SR){$('heard').textContent='Voice control is not supported here. Try Chrome on Android.';return}
+  if(on){on=false;rec.stop();$('solon').textContent='Turn on voice helper';$('heard').textContent='Voice helper off.';return}
+  on=true; $('solon').textContent='Turn off voice helper'; $('heard').textContent='Listening for “wake up Sol”.';
+  rec=new SR(); rec.lang='en-IN'; rec.continuous=true;
+  rec.onresult=e=>{const r=e.results[e.results.length-1];if(!talking&&r.isFinal)hear(r[0].transcript.toLowerCase())};
+  rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){on=false;$('solon').textContent='Turn on voice helper';$('heard').textContent='Microphone unavailable. Allow it in browser settings.'}};
+  const r=rec; r.onend=()=>{if(on&&rec===r)setTimeout(()=>{if(on&&rec===r)try{r.start()}catch{}},400)};
+  rec.start();
+};
 </script>
 </body></html>
